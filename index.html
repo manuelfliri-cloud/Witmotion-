@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Explosivkraft-Sensor</title>
+<title>Beschleunigungssensor</title>
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--fg:#1d2733;--mut:#5d6b7a;--line:#d5dbe1;--pri:#1b6ec2;--priT:#fff;--bad:#c62828;--ok:#2e7d32;
 --plot-bg:#fff;--plot-fg:#1d2733;--plot-grid:#e3e7eb;--plot-line:#1f77b4;--plot-acc:#d62728;--plot-span:rgba(255,127,14,.16);--plot-good:#2ca02c}
@@ -53,7 +53,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 </style>
 </head>
 <body>
-<h1>Explosivkraft-Sensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.2 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span></h1>
+<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.2 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span></h1>
 <div id="datei" hidden style="font-size:13px;margin:-4px 0 6px;opacity:.85;word-break:break-all"></div>
 
 <div class="card">
@@ -1248,7 +1248,7 @@ class Sensor {
     this.lage = null;              // Gyro-Filter für die Live-Anzeige (Stance, PASCO)
     this.recording = false; this.rec = [];
     this.live = [];                // Zeilen: [t, pos, v, a, F, P]
-    this.frames = 0;
+    this.frames = 0; this.absichtlich = false;   // true: der Nutzer hat getrennt
     // PASCO
     this.wq = Promise.resolve();
     this.pAcc = []; this.pGyr = []; this.pStrom = { 1: [], 2: [] }; this.pZaehler = { 1: null, 2: null };
@@ -1277,7 +1277,7 @@ class Sensor {
       : { filters: [{ namePrefix: "WT" }, { namePrefix: PASCO_PREFIX }], optionalServices: services };
     this.onEvent("status", "Suche Sensor ...");
     this.device = await navigator.bluetooth.requestDevice(opts);
-    this.device.addEventListener("gattserverdisconnected", () => { this.stopWache(); this.pAktiv = false; this.onEvent("disconnected", "Verbindung zum Sensor verloren."); });
+    this.device.addEventListener("gattserverdisconnected", () => { this.stopWache(); this.pAktiv = false; this.onEvent("disconnected", this.absichtlich ? "Sensor getrennt. Zum Wechseln auf Verbinden tippen." : "Verbindung zum Sensor verloren."); this.absichtlich = false; });
     const name = this.device.name || "";
     this.typ = name.startsWith(PASCO_PREFIX) ? "pasco" : "witmotion";
     this.dtFest = this.typ === "pasco";
@@ -2133,7 +2133,8 @@ function toggleLive() {
 // ---------- Verbinden ----------
 async function verbinden() {
   if (!navigator.bluetooth) { status("Dieser Browser unterstützt kein Web Bluetooth. Bitte Chrome auf Android verwenden."); return; }
-  S.sensor = new Sensor((kind, val) => {
+  const sensor = new Sensor((kind, val) => {
+    if (S.sensor !== sensor) return;                 // späte Meldungen eines früheren Sensors ignorieren
     if (kind === "status") status(val);
     else if (kind === "format") { S.formatText = val; if (S.state === "idle") status(verbStatus()); }
     else if (kind === "disconnected") {
@@ -2142,7 +2143,7 @@ async function verbinden() {
       S.liveOn = false; $("btnLive").textContent = "Live-Daten"; setVerbunden(false); status(aktiv ? val + " | " + $("status").textContent : val);
     }
   });
-  S.sensor.kal6s = S.kal6s; S.formatText = "";
+  S.sensor = sensor; S.sensor.kal6s = S.kal6s; S.formatText = "";
   try {
     $("btnConnect").disabled = true;
     await S.sensor.connect($("alle").checked);
@@ -2164,8 +2165,18 @@ function fuelleRaten() {
   for (const r of s.raten) { const o = document.createElement("option"); o.textContent = String(r); sel.appendChild(o); }
   sel.value = String(s.hz);
 }
+async function trennen() {
+  const s = S.sensor;
+  if (!s || S.state !== "idle") { status("Erst die laufende Messung stoppen."); return; }
+  $("btnConnect").disabled = true; status("Trenne den Sensor ...");
+  s.absichtlich = true;
+  await s.disconnect();
+  try { if (S.wake) { S.wake.release(); S.wake = null; } } catch (e) { /* ignorieren */ }
+  S.liveOn = false; $("btnLive").textContent = "Live-Daten"; setVerbunden(false);
+  status("Sensor getrennt. Zum Wechseln auf Verbinden tippen.");
+}
 function setVerbunden(v) {
-  $("btnConnect").disabled = v;
+  $("btnConnect").textContent = v ? "Trennen" : "Verbinden"; $("btnConnect").disabled = false;
   for (const id of ["btnLive", "btnStart", "btnCal", "rate"]) $(id).disabled = !v;
   $("btnStop").disabled = true;
 }
@@ -2204,7 +2215,7 @@ function kalibrieren() {
     };
   });
 }
-function setSperre(b) { for (const id of ["btnLive", "btnStart", "btnCal", "rate"]) $(id).disabled = b; $("btnStop").disabled = !b || S.state === "cal"; }
+function setSperre(b) { for (const id of ["btnLive", "btnStart", "btnCal", "rate", "btnConnect"]) $(id).disabled = b; $("btnStop").disabled = !b || S.state === "cal"; }
 
 // ---------- Messung ----------
 function start() {
@@ -2420,7 +2431,7 @@ function init() {
   $("btnLast").onclick = () => stelleWiederHer(false); $("btnUndo").onclick = rueckgaengig; $("btnBox").onclick = boxToggle; $("btnEdge").onclick = kanteToggle; $("btnDel").onclick = loeschToggle;
   document.addEventListener("pointerdown", e => { if (!$("menu").hidden && !$("menu").contains(e.target)) schliesseMenu(); }, true);
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {}); plot.setEmpty(); cursorAnzeige();
-  $("btnConnect").onclick = verbinden; $("btnCal").onclick = kalibrieren; $("btnLive").onclick = toggleLive;
+  $("btnConnect").onclick = () => (S.sensor && S.sensor.connected ? trennen() : verbinden()); $("btnCal").onclick = kalibrieren; $("btnLive").onclick = toggleLive;
   $("btnStart").onclick = start; $("btnStop").onclick = stopManuell;
   $("btnSave").onclick = speichern; $("btnExport").onclick = exportTabelle; $("btnReeval").onclick = neuAuswerten; $("btnReset").onclick = zuruecksetzen;
   $("btnLoad").onclick = () => $("file").click(); $("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) laden(f); };
