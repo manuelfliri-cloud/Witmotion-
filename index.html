@@ -1281,8 +1281,10 @@ class Sensor {
     const name = this.device.name || "";
     this.typ = name.startsWith(PASCO_PREFIX) ? "pasco" : "witmotion";
     this.dtFest = this.typ === "pasco";
-    this.scaleKey = this.typ === "pasco" ? "pasco" : (this.device.id || name || "witmotion");
-    this.kal6 = this.kal6s[this.scaleKey] || null;
+    // Schlüssel der Kalibrierung: der Gerätename (bleibt gleich). Die Geräte-ID von Web Bluetooth ändert sich dagegen,
+    // sobald Chrome die Berechtigung vergisst (z. B. nach Aus- und Einschalten des Sensors) - dann ging die Kalibrierung verloren.
+    this.scaleKey = this.typ === "pasco" ? "pasco" : (name || this.device.id || "witmotion");
+    this.kal6 = this.kal6s[this.scaleKey] || (this.device.id && this.kal6s[this.device.id]) || null;   // zweiter Teil: alte Einträge
     this.buf = []; this.frameLen = null; this.accOff = 2; this.mitWinkel = true; this.formatText = "";
     this.lage = null; this.frames = 0;
     this.hz = this.typ === "pasco" ? PASCO_STANDARD : 100;
