@@ -52,11 +52,22 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 #sets{margin-top:10px;padding:8px 10px 10px;border-radius:8px;border:1px solid var(--line);border-left:4px solid var(--pri);background:color-mix(in srgb,var(--pri) 7%,var(--card))}
 #sets .setsTitel{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--pri);margin-bottom:6px}
 #sets input,#sets select{background:var(--card)}
+#btnHilfe{float:right;margin-left:8px;font-weight:600;color:var(--pri);border-color:var(--pri)}
+#hilfe{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:10px}
+.hilfebox{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;max-width:720px;width:100%;max-height:94vh;display:flex;flex-direction:column}
+.hilfekopf{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);font-size:17px}
+.hilfetext{overflow:auto;padding:4px 14px 14px;font-size:14px}
+.hilfetext h3{font-size:15px;margin:16px 0 6px;color:var(--pri);scroll-margin-top:6px}
+.hilfetext p,.hilfetext ol,.hilfetext ul{margin:6px 0}
+.hilfetext ol,.hilfetext ul{padding-left:22px}.hilfetext li{margin:3px 0}
+.hilfetext dl{margin:4px 0}.hilfetext dt{font-weight:600;margin-top:9px}.hilfetext dd{margin:2px 0 0 0;color:var(--fg);opacity:.9}
+.hilfetext .inhalt{font-size:13px;line-height:1.9}.hilfetext a{color:var(--pri)}
+.hilfetext .k{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:13px;background:var(--bg);white-space:nowrap}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.2 · App 5 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span></h1>
+<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.2 · App 6 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
 <div id="datei" hidden style="font-size:13px;margin:-4px 0 6px;opacity:.85;word-break:break-all"></div>
 
 <div class="card">
@@ -126,6 +137,96 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
       <button id="kalMess" class="pri">Lage messen</button>
       <button id="kalOk" disabled>Übernehmen</button>
       <button id="kalAbbr">Abbrechen</button>
+    </div>
+  </div>
+</div>
+<div id="hilfe" hidden>
+  <div class="hilfebox" role="dialog" aria-label="Bedienungsanleitung">
+    <div class="hilfekopf"><b>Bedienungsanleitung</b><button id="hilfeZu" class="mini">✕ Schließen</button></div>
+    <div class="hilfetext">
+    <p class="inhalt"><a href="#h-start">Schnellstart</a> · <a href="#h-oben">Messen</a> · <a href="#h-einst">Einstellungen</a> · <a href="#h-status">Statuszeile</a> · <a href="#h-knoepfe">Knöpfe</a> · <a href="#h-kurven">Kurven</a> · <a href="#h-wdh">Wiederholungen</a> · <a href="#h-tipps">Tipps</a></p>
+
+    <h3 id="h-start">Schnellstart</h3>
+    <ol>
+      <li>Sensor einschalten, <span class="k">Verbinden</span> tippen und den Sensor in der Liste wählen.</li>
+      <li>Unter Einstellungen die <b>Masse</b> und die <b>Dauer</b> eintragen.</li>
+      <li><span class="k">Messung starten</span> tippen. Während des Countdowns (3 s) die Hantel bzw. den Sensor ruhig halten, dann die Übung ausführen.</li>
+      <li>Nach Ablauf der Dauer (oder mit <span class="k">Stopp</span>) wertet die App automatisch aus. Orange Fenster in den Kurven sind die erkannten Wiederholungen.</li>
+      <li>Falls nötig Wiederholungen korrigieren und die Messung mit <span class="k">Speichern</span> sichern.</li>
+    </ol>
+
+    <h3 id="h-oben">Messen</h3>
+    <dl>
+      <dt><span class="k">Verbinden</span> / <span class="k">Trennen</span></dt><dd>Stellt die Bluetooth-Verbindung zum Sensor her (WitMotion, Stance oder PASCO) bzw. trennt sie wieder, z. B. um den Sensor zu wechseln. Solange ein Sensor verbunden ist, bleibt der Bildschirm an.</dd>
+      <dt><span class="k">Messung starten</span></dt><dd>Startet nach einem Countdown von 3 s die Aufnahme. Sie läuft so lange, wie unter „Dauer“ eingestellt ist.</dd>
+      <dt><span class="k">Stopp</span></dt><dd>Beendet die Aufnahme vorzeitig und wertet aus. Während des Countdowns bricht er die Messung ab.</dd>
+      <dt><span class="k">Live-Daten</span></dt><dd>Zeigt laufend die letzten 10 s an, ohne etwas aufzunehmen. Gut zum Prüfen, ob der Sensor Daten schickt. Nochmals tippen (<span class="k">Live stoppen</span>) beendet die Anzeige.</dd>
+    </dl>
+
+    <h3 id="h-einst">Einstellungen</h3>
+    <p>Masse, Dauer, Korrektur und Tiefpass merkt sich die App auf dem Handy.</p>
+    <dl>
+      <dt>Masse (kg)</dt><dd>Die gesamte bewegte Masse, nötig für Kraft und Leistung. Bei Kniebeuge oder Bankdrücken: Hantel plus anteiliges Körpergewicht (Kniebeuge grob 80–90 % des Körpergewichts). Bei Sprüngen: Körpergewicht plus Zusatzlast. Das <b>?</b> neben „Masse“ zeigt diese Erklärung auch.</dd>
+      <dt>Dauer (s)</dt><dd>Wie lange eine Messung aufnimmt, 2 bis 600 s.</dd>
+      <dt>Korrektur</dt><dd><b>Sensorwinkel</b> (Standard): Die Neigung des Sensors wird herausgerechnet, damit nur die senkrechte Bewegung zählt. <b>Gyro-Filter (Drehungen)</b>: besser, wenn sich der Sensor während der Bewegung stark dreht oder kippt. Bei Sensoren ohne eigene Winkelangabe (z. B. PASCO) berechnet die App die Lage selbst aus dem Gyroskop.</dd>
+      <dt>Tiefpass (Hz)</dt><dd>Glättet das Rauschen in den Daten. 20 Hz ist der Standard. Kleinere Werte glätten stärker, können aber kurze Spitzen abflachen. „Aus“ verwendet die ungeglätteten Daten.</dd>
+      <dt>Abtastrate (Hz)</dt><dd>Messpunkte pro Sekunde. Nur wählbar, wenn ein Sensor verbunden ist; die Auswahl hängt vom Sensor ab.</dd>
+      <dt><span class="k">6-Seiten-Kalibrierung</span></dt><dd>Gleicht kleine Messfehler des Sensors aus. Einmal pro Sensor machen: Sensor nacheinander auf alle 6 Seiten legen, jeweils loslassen und <span class="k">Lage messen</span> tippen (je etwa 3 s), am Ende <span class="k">Übernehmen</span>. Die Kalibrierung wird unter dem Sensornamen gespeichert und gilt für alle neuen Messungen. In der Statuszeile steht nach dem Verbinden, ob der Sensor kalibriert ist.</dd>
+      <dt>alle Geräte zeigen</dt><dd>Anhaken, falls der Sensor beim Verbinden nicht in der Liste erscheint (z. B. der Stance-Sensor).</dd>
+    </dl>
+
+    <h3 id="h-status">Statuszeile</h3>
+    <p>Das weiße Feld unter den Einstellungen sagt, was die App gerade macht (verbunden, Messung läuft, Ergebnis). Darunter erscheinen in Rot Warnungen der Auswertung, z. B. zu Datenlücken oder Sensorüberlastung.</p>
+
+    <h3 id="h-knoepfe">Knöpfe unter der Statuszeile</h3>
+    <p>Grau dargestellte Knöpfe sind erst nutzbar, wenn eine ausgewertete Messung da ist.</p>
+    <dl>
+      <dt><span class="k">Speichern</span></dt><dd>Speichert die Rohdaten der Messung als CSV-Datei im Ordner „Downloads“, zusammen mit Masse, Einstellungen und von Hand angepassten Fenstern.</dd>
+      <dt><span class="k">Laden</span></dt><dd>Öffnet eine gespeicherte CSV-Datei und wertet sie aus. Geht auch ohne Sensor und ohne Bluetooth.</dd>
+      <dt><span class="k">Tabelle</span></dt><dd>Speichert die Kennwerte aller Wiederholungen als CSV-Datei (z. B. für Excel) im Ordner „Downloads“.</dd>
+      <dt><span class="k">Neu auswerten</span></dt><dd>Rechnet die Messung mit den aktuellen Einstellungen neu, z. B. nach Ändern der Masse oder des Tiefpasses. Wurden Fenster von Hand angepasst, fragt die App, ob sie beibehalten oder neu erkannt werden sollen.</dd>
+      <dt><span class="k">Sprung auswerten</span></dt><dd>Wertet die Messung als Sprung aus: Sprunghöhe aus der Flugzeit, Kraft und Leistung für die Abdruckphase. Der Knopf heißt dann <span class="k">Als Wiederholungen auswerten</span> und schaltet zurück.</dd>
+      <dt><span class="k">Zurücksetzen</span></dt><dd>Leert Anzeige und Ergebnis, um neu anzufangen. Die zuletzt gesicherte Messung wird dabei auch verworfen; vorher also speichern, wenn du sie brauchst.</dd>
+      <dt><span class="k">Letzte Messung</span></dt><dd>Holt die zuletzt ausgewertete Messung zurück, z. B. nach versehentlichem Neuladen der Seite. Innerhalb von 20 Minuten passiert das beim Öffnen der App automatisch.</dd>
+      <dt><span class="k">Rückgängig</span></dt><dd>Macht die letzte Änderung an den Fenstern rückgängig (Verschieben, Löschen, Hinzufügen), bis zu 50 Schritte.</dd>
+      <dt><span class="k">Fenster verschieben</span></dt><dd>Einschalten, dann die Kante eines orangen Fensters mit dem Finger ziehen, um Start oder Ende einer Wiederholung zu ändern (beim Sprung auch Abdruck und Landung). Zum Beenden nochmals tippen.</dd>
+      <dt><span class="k">Wiederholung löschen</span></dt><dd>Einschalten, dann auf das orange Fenster einer falsch erkannten Wiederholung tippen.</dd>
+      <dt><span class="k">Bereich markieren</span></dt><dd>Einschalten, dann mit dem Finger ein Stück der Zeitachse überstreichen. Danach wählen: <i>Wiederholungen im Bereich automatisch erkennen</i> (mit empfindlicherer Schwelle, gut für übersehene Wiederholungen) oder <i>Bereich als eine Wiederholung hinzufügen</i>. Nicht im Sprung-Modus.</dd>
+      <dt><span class="k">Ganze Messung</span></dt><dd>Zoomt wieder auf die ganze Messung.</dd>
+      <dt>Zahlen ausblenden</dt><dd>Blendet die Spitzenwerte und Dauern aus, die in die Kurven geschrieben sind, damit die Kurven übersichtlicher werden.</dd>
+    </dl>
+
+    <h3 id="h-kurven">Reiter „Kurven“</h3>
+    <p>Von oben nach unten: <b>Hub</b> (Weg, m), <b>v</b> (Geschwindigkeit, m/s), <b>a</b> (Beschleunigung, m/s²), <b>F</b> (Kraft, N) und <b>P</b> (Leistung, W). Im Sprung-Modus steht oben die Sprunghöhe. Orange Fenster sind die erkannten Wiederholungen, rote Dreiecke markieren die Spitzenwerte.</p>
+    <dl>
+      <dt>Tippen</dt><dd>Zeigt unter den Kurven die Werte zu diesem Zeitpunkt.</dd>
+      <dt>Doppeltippen</dt><dd>Vergrößert eine einzelne Kurve; nochmals doppeltippen zeigt wieder alle.</dd>
+      <dt>Mit zwei Fingern ziehen</dt><dd>Zoomt in die Zeitachse hinein oder heraus.</dd>
+      <dt>Mit einem Finger wischen</dt><dd>Verschiebt den sichtbaren Ausschnitt.</dd>
+      <dt>Lange drücken</dt><dd>Auf einem Fenster: Wiederholung löschen. Daneben: an dieser Stelle eine Wiederholung (1 s) hinzufügen.</dd>
+    </dl>
+
+    <h3 id="h-wdh">Reiter „Wiederholungen“</h3>
+    <p>Oben eine Zusammenfassung (bei mehreren Wiederholungen: letzte im Vergleich zur besten). Darunter die Tabelle mit einer Zeile je Wiederholung:</p>
+    <dl>
+      <dt>Start s, Dauer s</dt><dd>Beginn und Länge der Wiederholung (beim Sprung: der Abdruckphase).</dd>
+      <dt>Flugzeit s, Sprunghöhe cm</dt><dd>Nur im Sprung-Modus.</dd>
+      <dt>Hub m</dt><dd>Wie weit die Last angehoben wurde.</dd>
+      <dt>a max</dt><dd>Größte Beschleunigung (m/s²).</dd>
+      <dt>v max, v Ø</dt><dd>Größte und mittlere Geschwindigkeit (m/s).</dd>
+      <dt>F max, F Ø</dt><dd>Größte und mittlere Kraft (N).</dd>
+      <dt>P max, P Ø</dt><dd>Größte und mittlere Leistung (W).</dd>
+      <dt>v Ø −%, F Ø −%, P Ø −%</dt><dd>Wie viel Prozent die mittleren Werte unter der besten Wiederholung liegen (Ermüdung).</dd>
+      <dt>✕</dt><dd>Löscht diese Wiederholung (rückgängig im Reiter „Kurven“).</dd>
+    </dl>
+    <p>Unter <b>Diagramme wählen</b> stellst du ein, welche Balkendiagramme erscheinen. Der beste Wert ist grün.</p>
+
+    <h3 id="h-tipps">Tipps</h3>
+    <ul>
+      <li>Bluetooth geht nur in Chrome auf Android. Auf dem iPhone kannst du gespeicherte Dateien laden und auswerten.</li>
+      <li>Ganz oben steht die App-Version (z. B. „App 6“). Daran siehst du nach dem Neuladen, ob die neue Version läuft.</li>
+      <li>Rechts neben der Version zeigt „Auswertung bereit“ an, dass die Auswertung geladen ist. Beim ersten Start braucht das Internet und kann etwas dauern.</li>
+    </ul>
     </div>
   </div>
 </div>
@@ -2444,6 +2545,11 @@ function init() {
   $("zahlen").onchange = e => { plot.zahlenAus = e.target.checked; plot.draw(); };
   $("tbCurves").onclick = () => zeigeTab("curves"); $("tbReps").onclick = () => zeigeTab("reps");
   $("rate").onchange = async () => { if (S.sensor && S.sensor.connected) { const hz = parseInt($("rate").value, 10); status(`Stelle Abtastrate auf ${hz} Hz ...`); try { await S.sensor.applyRate(hz); status(`Abtastrate: ${hz} Hz`); } catch (e) { status("Abtastrate konnte nicht gesetzt werden: " + e.message); } } };
+  $("btnHilfe").onclick = () => { $("hilfe").hidden = false; document.querySelector(".hilfetext").scrollTop = 0; };
+  $("hilfeZu").onclick = () => { $("hilfe").hidden = true; };
+  $("hilfe").onclick = e => { if (e.target === $("hilfe")) $("hilfe").hidden = true; };
+  document.querySelectorAll(".hilfetext .inhalt a").forEach(a => { a.onclick = e => { e.preventDefault(); const z = document.querySelector(a.getAttribute("href")); if (z) z.scrollIntoView({ behavior: "smooth", block: "start" }); }; });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") $("hilfe").hidden = true; });
   $("masseHelp").onclick = () => alert("Für Kraft und Leistung zählt die gesamte bewegte Masse.\n\nBeispiel Kniebeuge/Bankdrücken: Hantel + anteiliges Körpergewicht (bei der Kniebeuge grob 80-90 % des Körpergewichts).\nBei Sprüngen: Körpergewicht (+ Zusatzlast).");
   for (const id of ["masse", "dauer", "korr", "filter"]) $(id).onchange = speichere;
   window.addEventListener("resize", zeichneBalken);
