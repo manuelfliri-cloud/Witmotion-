@@ -49,6 +49,9 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 #kal{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:12px}
 .kalbox{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:14px;max-width:560px;width:100%;max-height:92vh;overflow:auto}
 .kalbox ol{margin:6px 0 10px;padding-left:22px;font-size:13px;font-variant-numeric:tabular-nums}
+#sets{margin-top:10px;padding:8px 10px 10px;border-radius:8px;border:1px solid var(--line);border-left:4px solid var(--pri);background:color-mix(in srgb,var(--pri) 7%,var(--card))}
+#sets .setsTitel{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--pri);margin-bottom:6px}
+#sets input,#sets select{background:var(--card)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -63,9 +66,9 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
     <button id="btnStop">Stopp</button>
     <button id="btnLive">Live-Daten</button>
   </div>
-  <details id="sets" open style="margin-top:8px">
-    <summary>Einstellungen</summary>
-    <div class="row" style="margin-top:8px">
+  <div id="sets">
+    <div class="setsTitel">Einstellungen</div>
+    <div class="row">
       <label>Masse (kg) <span id="masseHelp" style="text-decoration:underline;cursor:pointer">?</span><input id="masse" inputmode="decimal" value="100"></label>
       <label>Dauer (s)<input id="dauer" inputmode="decimal" value="20"></label>
       <label>Korrektur<select id="korr"><option selected>Sensorwinkel</option><option>Gyro-Filter (Drehungen)</option></select></label>
@@ -74,7 +77,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
       <button id="btnCal">6-Seiten-Kalibrierung</button>
       <label class="chk" title="Falls der Sensor in der Liste nicht erscheint (z. B. der Stance-Sensor)"><input type="checkbox" id="alle"> alle Geräte zeigen (z. B. Stance)</label>
     </div>
-  </details>
+  </div>
 </div>
 
 <div class="card"><div id="status">Nicht verbunden.</div><div id="warn" hidden></div></div>
@@ -2050,7 +2053,7 @@ function setzeSprungKnopf() { $("btnJump").textContent = S.modusSprung ? "Als Wi
 function setBusy(b) { document.body.classList.toggle("busy", b); }
 
 function zeigeErgebnis(res, keepView = false) {
-  S.res = res; plot.setResult(res, keepView); $("sets").open = false;
+  S.res = res; plot.setResult(res, keepView);
   warn(res.warn.join("  |  "));
   fuelleReps(res.reps); aktualisiereKnoepfe(); cursorAnzeige();
 }
@@ -2223,7 +2226,7 @@ function setSperre(b) { for (const id of ["btnLive", "btnStart", "btnCal", "rate
 function start() {
   const s = S.sensor; if (!s || !s.connected) { status("Nicht verbunden."); return; }
   const m = masse(), d = dauer(); if (!m) { status("Bitte eine gültige Masse eintragen."); return; } if (!d) { status("Dauer: 2 bis 600 Sekunden."); return; }
-  speichere(); $("sets").open = false; s.mass = m; S.liveOn = false; $("btnLive").textContent = "Live-Daten";
+  speichere(); s.mass = m; S.liveOn = false; $("btnLive").textContent = "Live-Daten";
   plot.setEmpty(); plot.mode = "live"; liveN = -1; s.resetLive(); zeigeTab("curves");
   S.state = "countdown"; setSperre(true); countdown(3, d);
 }
