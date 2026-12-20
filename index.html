@@ -69,7 +69,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 </style>
 </head>
 <body>
-<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.7 · App 11 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
+<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.8 · App 12 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
 <div id="datei" hidden style="font-size:13px;margin:-4px 0 6px;opacity:.85;word-break:break-all"></div>
 
 <div class="card">
@@ -236,6 +236,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 <script type="text/plain" id="analyse-py">"""
 Auswertung der Beschleunigungsdaten (ohne GUI- oder Bluetooth-Abhängigkeiten).
 Version 4.2: Geschwindigkeits-Nullpunkt am letzten Ruhepunkt vor jeder Wiederholung statt am Fensteranfang.
+Version 4.8: Zäher Stoß verschluckt ein folgendes kleines Fenster, in das er hineinläuft (sonst zwei kleine Wdh.).
 Version 4.7: Sehr langsame Wiederholungen (1-RM, Sticking Point): Das Fenster endet erst, wenn die Stange nicht mehr
              steigt, auch wenn v zwischendurch fast auf null fällt.
              Ruhepunkte werden zusätzlich an der Rohgeschwindigkeit geprüft: Ändert sie sich gegenüber dem letzten
@@ -1112,14 +1113,31 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
         grenzen = [(int(round(t0 / dt)), int(round(t1 / dt))) for t0, t1 in fenster]
     else:
         grenzen = list(segs)
+    if fenster is None and len(grenzen) > 1:
+        # Zäher Stoß, der in das nächste Fenster hineinläuft (kurzes Stocken am Sticking Point): beide Fenster gehören
+        # zu einem Stoß. Das muss vor dem Schließen der Zyklen passieren, sonst gilt das Stocken als neuer Start.
+        # Zwischen zwei echten Wiederholungen wird gesenkt, dort bricht das Verlängern ab.
+        zus = [tuple(grenzen[0])]
+        for s_, e_ in grenzen[1:]:
+            if s_ <= _zaeh_verlaengern(v, zus[-1][1], dt):
+                zus[-1] = (zus[-1][0], max(zus[-1][1], e_))
+            else:
+                zus.append((s_, e_))
+        grenzen = zus
     info = {}
     v_vor = v
     v = zyklen_schliessen(v, [g[0] for g in grenzen], dt, ende=i1, info=info)
     if fenster is None:
         # Zäher Stoß: Fenster verlängern, solange die Stange noch steigt (nie in die nächste Wiederholung hinein).
         # Erst hier, mit der korrigierten Geschwindigkeit: vorher täuscht die Drift beim Halten oben ein Steigen vor.
-        grenzen = [(s_, max(e_, min(_zaeh_verlaengern(v, e_, dt), grenzen[k + 1][0] if k + 1 < len(grenzen) else n)))
-                   for k, (s_, e_) in enumerate(grenzen)]
+        # Läuft er in das nächste Fenster hinein, gehört dieses zum selben Stoß (Sticking Point mit kurzem Stocken).
+        neu_g = []
+        for s_, e_ in grenzen:
+            if neu_g and s_ < neu_g[-1][1]:
+                neu_g[-1] = (neu_g[-1][0], max(neu_g[-1][1], _zaeh_verlaengern(v, e_, dt)))
+            else:
+                neu_g.append((s_, max(e_, _zaeh_verlaengern(v, e_, dt))))
+        grenzen = neu_g
     letzte_korr = None
     if grenzen and not info.get("letzte_korrigiert", False):
         v, letzte_korr = _letzte_drift_abziehen(v, v_vor, sorted(grenzen), dt, i1)
