@@ -69,7 +69,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 </style>
 </head>
 <body>
-<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.4 · App 8 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
+<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.7 · App 11 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
 <div id="datei" hidden style="font-size:13px;margin:-4px 0 6px;opacity:.85;word-break:break-all"></div>
 
 <div class="card">
@@ -178,7 +178,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
     </dl>
 
     <h3 id="h-status">Statuszeile</h3>
-    <p>Das weiße Feld unter den Einstellungen sagt, was die App gerade macht (verbunden, Messung läuft, Ergebnis). Darunter erscheinen in Rot Warnungen der Auswertung, z. B. zu Datenlücken oder Sensorüberlastung. Wirkt eine Wiederholung fehlerhaft (Datenlücke in der Nähe, Hub weicht mehr als 25 % von den anderen ab, oder die letzte Wiederholung ist vermutlich zu groß, weil sich die Drift nicht herausrechnen ließ; dann steht dort, wenn möglich, ein Schätzwert aus den früheren Wiederholungen), steht dort z. B. „Wdh. 1 und 2 möglicherweise fehlerhaft“ mit dem Grund. In der Tabelle ist die Zeile rot hinterlegt und mit ⚠ markiert; Antippen bzw. darüberfahren zeigt den Grund.</p>
+    <p>Das weiße Feld unter den Einstellungen sagt, was die App gerade macht (verbunden, Messung läuft, Ergebnis). Darunter erscheinen in Rot Warnungen der Auswertung, z. B. zu Datenlücken oder Sensorüberlastung. Wirkt eine Wiederholung fehlerhaft (Datenlücke in der Nähe, Hub weicht mehr als 25 % von den anderen ab, oder die letzte Wiederholung ist vermutlich zu groß, weil sich die Drift nicht herausrechnen ließ. Driften die früheren Wiederholungen gleichmäßig, zieht die App diese Drift auch von der letzten ab und schreibt dazu, welcher Hub ohne diese Korrektur herausgekommen wäre), steht dort z. B. „Wdh. 1 und 2 möglicherweise fehlerhaft“ mit dem Grund. In der Tabelle ist die Zeile rot hinterlegt und mit ⚠ markiert; Antippen bzw. darüberfahren zeigt den Grund.</p>
 
     <h3 id="h-knoepfe">Knöpfe unter der Statuszeile</h3>
     <p>Grau dargestellte Knöpfe sind erst nutzbar, wenn eine ausgewertete Messung da ist.</p>
@@ -236,8 +236,15 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 <script type="text/plain" id="analyse-py">"""
 Auswertung der Beschleunigungsdaten (ohne GUI- oder Bluetooth-Abhängigkeiten).
 Version 4.2: Geschwindigkeits-Nullpunkt am letzten Ruhepunkt vor jeder Wiederholung statt am Fensteranfang.
-Version 4.4: Letzte Wiederholung ohne Drift-Korrektur: Drift aus den früheren Wiederholungen geschätzt (Warnung mit
-             Schätzwert, keine Warnung bei vernachlässigbarer Drift, z. B. Stange ins Rack eingehängt).
+Version 4.7: Sehr langsame Wiederholungen (1-RM, Sticking Point): Das Fenster endet erst, wenn die Stange nicht mehr
+             steigt, auch wenn v zwischendurch fast auf null fällt.
+             Ruhepunkte werden zusätzlich an der Rohgeschwindigkeit geprüft: Ändert sie sich gegenüber dem letzten
+             Ruhepunkt kurz davor deutlich, bewegt sich die Stange gleichmäßig (langsames Absenken, 1-RM) und steht nicht.
+Version 4.6: Hub der so korrigierten letzten Wiederholung am Zeitpunkt ihres ursprünglich höchsten Punkts (die Drift
+             wächst gegen Ende am stärksten, sonst entsteht ein Schein-Gipfel davor).
+Version 4.5: Letzte Wiederholung ohne Drift-Korrektur: Ist sie größer als die anderen und driften die früheren Zyklen
+             alle in dieselbe Richtung, wird die Drift (gleichmäßig wachsender Geschwindigkeitsfehler, aus den früheren
+             Zyklen) auch von ihr abgezogen. Wichtig bei langsamen letzten Wiederholungen (Muskelversagen, Rack).
 Version 4.3: Ruhepunkt erst nach 0,3 s Ruhe (gleichmäßiges Absenken ist kein Stillstand); Warnungen bei
              auffälligen Wiederholungen (Datenlücke, Hub-Ausreißer, letzte Wiederholung nicht korrigierbar).
 
@@ -278,6 +285,14 @@ ANKER_SCHWELLEN = (V_MIN_REP, 0.10, 0.10)  # Kandidaten fürs Verankern: zweite 
 ANKER_RUHE_A = 0.3        # m/s²: darunter (über ANKER_RUHE_S) steht die Last still, dort wird v = 0 gesetzt
 ANKER_RUHE_S = 0.3        # s: so lange muss |a| klein sein. Kürzer reicht nicht: beim gleichmäßigen Absenken ist a
                           # auch ~0, die Stange bewegt sich aber (bis 0,1 s wurde das fälschlich als Stillstand genommen)
+ZAEH_FENSTER_S = 0.8       # s: zäher Stoß (1-RM): solange die Stange in diesem Zeitraum noch steigt, läuft die Wdh. weiter
+ZAEH_MIN_HUB = 0.03        # m: so viel muss sie in ZAEH_FENSTER_S mindestens steigen
+ZAEH_V_MIN = 0.075          # m/s: in jedem dieser Zeiträume muss die Stange einmal so schnell steigen (echtes Drücken,
+                           # nicht nur langsame Drift beim Halten oben)
+ZAEH_MAX_S = 6.0           # s: höchstens so lange wird ein zäher Stoß verlängert
+ANKER_V_TOL = 0.25        # m/s: so weit darf sich die Rohgeschwindigkeit zwischen zwei Ruhepunkten ändern (Drift)
+ANKER_KETTE_S = 4.0       # s: nur Ruhepunkte so kurz nacheinander werden so verglichen (danach ist die Drift zu groß)
+ANKER_LANGE_RUHE_S = 1.5  # s: so lange Ruhe gilt immer als Stillstand (gleichmäßige Bewegung dauert nie so lange)
 ANKER_SUCHE_S = 1.0       # s: so weit vor dem Fensteranfang wird nach diesem Ruhepunkt gesucht
 VOLLER_HUB_ANTEIL = 0.8  # Kandidaten mit mindestens diesem Hub-Anteil entfallen von der Starthöhen-Prüfung
 MAX_ZYKLUS_S = 6.0     # s: Zyklen (Start bis nächster Start) bis zu dieser Länge werden geschlossen
@@ -303,7 +318,7 @@ V_MIN_BEREICH = (V_MIN_REP, 0.08, 0.04)   # immer empfindlichere Schwellen für 
 # Plausibilitätsprüfung der Wiederholungen (Warnungen)
 HUB_ABW_WARN = 0.25       # Hub weicht um mehr als diesen Anteil vom Median der Wiederholungen ab: auffällig
 LETZTE_ABW_WARN = 0.10    # letzte Wdh. ohne Drift-Korrektur: schon ab diesem Anteil über dem Median auffällig
-LETZTE_DRIFT_KLEIN = 0.03  # m: geschätzter Drift-Fehler der letzten Wdh. darunter: Hub gilt als verlässlich (keine Warnung)
+LETZTE_DRIFT_MIN = 0.02    # m: kleinere geschätzte Drift der letzten Wdh. wird nicht abgezogen
 HUB_WARN_MIN_REPS = 3     # erst ab so vielen Wiederholungen gibt es einen sinnvollen Median
 LUECKE_MIN_S = 0.08       # s: so viel muss (über Bluetooth) fehlen, damit es als Datenlücke gilt
 LUECKE_FENSTER_S = 0.5    # s: Fenster für die Unterkante der Ankunftszeiten (Pakete kommen gebündelt und verspätet)
@@ -370,7 +385,8 @@ class Ergebnis:
     warnungen: list = field(default_factory=list)
     luecken: list = field(default_factory=list)     # Datenlücken [(t in s, fehlende Zeit in s)]
     letzte_offen: int = None    # Startindex der letzten Wdh., wenn ihr Hub nicht korrigiert werden konnte
-    drift_rate: float = None    # m/s: typische Hub-Korrektur der früheren Wdh. je Sekunde Fensterdauer (None: uneinheitlich)
+    letzte_korr: tuple = None   # (Hub vorher, Hub nachher, Index des höchsten Punkts), wenn die Drift der letzten Wdh.
+                                # geschätzt abgezogen wurde
     rep_warnung: str = ""       # Zusammenfassung der auffälligen Wiederholungen (für die Warnzeile)
 
     def setze_reps(self, grenzen):
@@ -386,9 +402,15 @@ class Ergebnis:
         reps = []
         for k, (s, e) in enumerate(bereinigt, 1):
             sl = slice(s, e)
+            hub = float(self.weg[sl].max() - self.weg[s])
+            lk = self.letzte_korr
+            if (lk is not None and k == len(bereinigt) and self.letzte_offen is not None
+                    and abs(s - self.letzte_offen) <= round(LUECKE_UMFELD_S / self.dt) and s < lk[2] < e):
+                # geschätzte Drift-Korrektur: Hub dort, wo die Stange ursprünglich am höchsten war (siehe _letzte_drift_abziehen)
+                hub = float(self.weg[lk[2]] - self.weg[s])
             reps.append(Rep(
                 nr=k, s=s, e=e, t_start=float(self.t[s]), dauer=(e - s) * self.dt,
-                hub=float(self.weg[sl].max() - self.weg[s]),
+                hub=hub,
                 a_max=float(self.a[sl].max()), v_max=float(self.v[sl].max()),
                 v_mean=float(self.v[sl].mean()),
                 F_max=float(self.F[sl].max()), F_mean=float(self.F[sl].mean()),
@@ -431,19 +453,14 @@ class Ergebnis:
                                              f"({_kz(med, 2)} m)")
             letzte = reps[-1]
             offen = self.letzte_offen is not None and abs(letzte.s - self.letzte_offen) <= um
-            # Schätzung aus den früheren Wiederholungen: so viel wurde deren Hub je Sekunde Stoß korrigiert
-            schaetz = letzte.hub + self.drift_rate * letzte.dauer if (offen and self.drift_rate is not None) else None
-            if (offen and med > 0 and letzte.hub > (1 + LETZTE_ABW_WARN) * med
+            if offen and self.letzte_korr is not None:
+                gruende[letzte.nr].append(f"Drift der letzten Wdh. aus den früheren Zyklen geschätzt und abgezogen "
+                                          f"(ohne diese Korrektur {_kz(self.letzte_korr[0], 2)} m), Hub daher ungenauer")
+            elif (offen and med > 0 and letzte.hub > (1 + LETZTE_ABW_WARN) * med
                     and abs(letzte.hub / med - 1) <= HUB_ABW_WARN):
-                if schaetz is None:
-                    gruende[letzte.nr].append(f"Hub {_kz(letzte.hub, 2)} m, vermutlich zu groß: nach der letzten Wdh. "
-                                              "keine Rückkehr zum Start erkannt, die Drift ließ sich nicht herausrechnen")
-                elif abs(schaetz - letzte.hub) >= LETZTE_DRIFT_KLEIN:
-                    gruende[letzte.nr].append(f"Hub {_kz(letzte.hub, 2)} m, vermutlich etwas zu groß: die Drift ließ sich "
-                                              f"nicht herausrechnen, nach den früheren Wdh. geschätzt ca. {_kz(schaetz, 2)} m")
-                # sonst: die Drift war bei den früheren Wdh. vernachlässigbar, der größere Hub ist echt (z. B. ins Rack gehängt)
-            elif self.letzte_offen is not None and abs(letzte.s - self.letzte_offen) <= um and letzte.hub > med \
-                    and gruende[letzte.nr]:
+                gruende[letzte.nr].append(f"Hub {_kz(letzte.hub, 2)} m, vermutlich zu groß: nach der letzten Wdh. "
+                                          "keine Rückkehr zum Start erkannt, die Drift ließ sich nicht herausrechnen")
+            elif offen and letzte.hub > med and gruende[letzte.nr]:
                 gruende[letzte.nr].append("die Drift der letzten Wdh. ließ sich nicht herausrechnen")
         for r in reps:
             r.hinweis = "; ".join(gruende[r.nr])
@@ -523,6 +540,25 @@ def _nachschwingen(v, a, b, dt):
     if senk >= LUECKE_SENK_ANTEIL * min(ha, hb):
         return None                      # dazwischen wurde gesenkt: neue Wiederholung
     return "verwerfen" if hb < LUECKE_GROESSE_ANTEIL * ha else "verbinden"
+
+
+def _zaeh_verlaengern(v, e, dt):
+    """Zäher Stoß (1-RM, Sticking Point): v fällt zwischendurch fast auf null, die Stange steigt danach aber weiter.
+    Solange sie in den nächsten ZAEH_FENSTER_S noch um mindestens ZAEH_MIN_HUB steigt (und nicht gesenkt wird),
+    wird das Fenster bis zu ihrem höchsten Punkt darin verlängert."""
+    n = len(v)
+    w = max(2, int(ZAEH_FENSTER_S / dt))
+    grenze = min(n, e + int(ZAEH_MAX_S / dt))
+    while e < grenze - 1:
+        stueck = v[e:min(grenze, e + w)]
+        if len(stueck) < 2 or stueck.min() < -SENK_V:
+            break
+        weg = np.cumsum(stueck) * dt
+        k = int(np.argmax(weg))
+        if weg[k] < ZAEH_MIN_HUB or k == 0 or stueck[:k + 1].max() < ZAEH_V_MIN:
+            break
+        e = e + k + 1
+    return e
 
 
 def finde_wiederholungen(v, dt, v_min=V_MIN_REP, v_hoch=None):
@@ -786,6 +822,70 @@ def datenluecken(t_ankunft):
     return out
 
 
+def _letzte_drift_abziehen(v, v_vor, grenzen, dt, ende):
+    """
+    Die letzte Wiederholung hat keinen Folge-Zyklus. Driften die früheren Zyklen alle in dieselbe Richtung, wird der
+    Fehler als gleichmäßig wachsende Geschwindigkeit c·t angenommen (Zyklus mit Dauer T, Nettoverschiebung d: c = 2d/T²,
+    v_vor ist v vor dem Schließen der Zyklen). Der Median von c wird ab dem Start der letzten Wiederholung abgezogen, bis
+    zu ihrem höchsten Punkt; danach klingt die Korrektur bis zum Satzende wieder auf null ab (dort ruht die Stange).
+    Nur wenn die letzte Wiederholung größer ist als der Median der anderen und die Korrektur sie verkleinert.
+    Rückgabe: (v, (Hub vorher, Hub nachher)) oder (v, None).
+    """
+    if len(grenzen) < LETZTE_MIN_ZYKLEN + 1:
+        return v, None
+    w = integrieren(v_vor, dt)
+    starts = [int(g[0]) for g in grenzen]
+    cs = []
+    for s, e in zip(starts[:-1], starts[1:]):
+        T = (e - s) * dt
+        if e - s >= 10 and T <= MAX_ZYKLUS_S:
+            cs.append(2 * float(w[e] - w[s]) / T ** 2)
+    if len(cs) < LETZTE_MIN_ZYKLEN or not (all(c > 0 for c in cs) or all(c < 0 for c in cs)):
+        return v, None
+    c = float(np.median(cs))
+    wk = integrieren(v, dt)
+    hubs = [float(wk[int(s):int(e)].max() - wk[int(s)]) for s, e in grenzen]
+    med = float(np.median(hubs[:-1]))
+    s, e = int(grenzen[-1][0]), min(len(v), int(grenzen[-1][1]))
+    if e - s < 2 or c <= 0 or hubs[-1] <= (1 + LETZTE_ABW_WARN) * med:
+        return v, None
+    k = s + int(np.argmax(wk[s:e]))                  # höchster Punkt der letzten Wiederholung
+    D = (k - s) * dt
+    if c * D ** 2 / 2 < LETZTE_DRIFT_MIN:
+        return v, None
+    v = v.copy()
+    v[s:k + 1] -= c * np.arange(k - s + 1) * dt
+    j = max(k + 1, min(len(v) - 1, int(ende)))
+    if j > k + 1:
+        v[k + 1:j + 1] -= c * D * (1 - np.arange(1, j - k + 1) / (j - k))
+    wn = integrieren(v, dt)
+    # Hub am ursprünglich höchsten Punkt k: Die abgezogene Drift wächst quadratisch mit der Zeit, am Ende einer langsamen
+    # Wiederholung (Stange wird ins Rack gedrückt, v klein) würde sonst ein Schein-Gipfel vor k entstehen. An 48
+    # Wiederholungen mit bekanntem Hub ist der Fehler so gleich groß, bei langsamen letzten Wiederholungen aber kleiner.
+    return v, (hubs[-1], float(wn[k] - wn[s]), k)
+
+
+def _ruhe_pruefen(in_ruhe, v_roh, dt, i0):
+    """
+    |a| klein heißt nicht immer Stillstand: beim gleichmäßigen, langsamen Absenken (z. B. 1-RM-Versuch) ist a auch ~0,
+    die Stange bewegt sich aber mit z. B. 0,4 m/s. Das verrät die Rohgeschwindigkeit: zwischen zwei echten Ruhephasen
+    ändert sie sich nur um die (langsame) Drift. Ruhige Abschnitte, deren Rohgeschwindigkeit sich gegenüber der letzten
+    anerkannten Ruhe kurz davor um mehr als ANKER_V_TOL unterscheidet, gelten deshalb nicht als Ruhe.
+    """
+    out = in_ruhe.copy()
+    d = np.diff(np.concatenate(([0], in_ruhe.astype(int), [0])))
+    anf, end = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+    ref_v, ref_ende = float(v_roh[i0]), i0          # vor der Bewegung ruht die Stange
+    for s, e in zip(anf, end):
+        vm = float(np.median(v_roh[s:e]))
+        if e <= i0 or (e - s) * dt >= ANKER_LANGE_RUHE_S or (s - ref_ende) * dt > ANKER_KETTE_S \
+                or abs(vm - ref_v) <= ANKER_V_TOL:
+            ref_v, ref_ende = vm, e
+        else:
+            out[s:e] = False
+    return out
+
+
 def hub_kurve(weg, reps):
     """Hub relativ zum Start der jeweils letzten Wiederholung."""
     if reps:
@@ -983,6 +1083,7 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
     # Ruhe = Last steht wirklich still (|a| klein über 0,1 s). Nur dort ist v sicher 0.
     ruhe_schwelle = max(ANKER_RUHE_A, 4 * float(np.std(a[:n0])))
     in_ruhe = _gleitend(np.abs(a), round(ANKER_RUHE_S / dt), np.max) < ruhe_schwelle
+    in_ruhe = _ruhe_pruefen(in_ruhe, v_roh, dt, i0)
 
     def anker_vor(s, links):
         """Nullpunkt der Geschwindigkeit vor dem Kandidaten, der bei s beginnt: der letzte Ruhepunkt kurz davor
@@ -1014,6 +1115,14 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
     info = {}
     v_vor = v
     v = zyklen_schliessen(v, [g[0] for g in grenzen], dt, ende=i1, info=info)
+    if fenster is None:
+        # Zäher Stoß: Fenster verlängern, solange die Stange noch steigt (nie in die nächste Wiederholung hinein).
+        # Erst hier, mit der korrigierten Geschwindigkeit: vorher täuscht die Drift beim Halten oben ein Steigen vor.
+        grenzen = [(s_, max(e_, min(_zaeh_verlaengern(v, e_, dt), grenzen[k + 1][0] if k + 1 < len(grenzen) else n)))
+                   for k, (s_, e_) in enumerate(grenzen)]
+    letzte_korr = None
+    if grenzen and not info.get("letzte_korrigiert", False):
+        v, letzte_korr = _letzte_drift_abziehen(v, v_vor, sorted(grenzen), dt, i1)
     # Nur Lücken während der Bewegung zählen (am Anfang ruht der Sensor, dort schadet eine Lücke nicht)
     luecken = [(tl, f) for tl, f in luecken if i0 * dt <= tl <= i1 * dt]
     for tl, f in luecken:
@@ -1029,18 +1138,7 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
     res.luecken = luecken
     if grenzen and not info.get("letzte_korrigiert", False):
         res.letzte_offen = int(max(g[0] for g in grenzen))
-        # Wie stark wurde der Hub der früheren Wdh. durch das Schließen der Zyklen korrigiert (je Sekunde Fensterdauer)?
-        # Nur wenn alle in dieselbe Richtung gehen, taugt das als Schätzung für die letzte Wiederholung.
-        w_vor = integrieren(v_vor, dt)
-        raten = []
-        for s_, e_ in sorted(grenzen)[:-1]:
-            s_, e_ = max(0, int(s_)), min(n, int(e_))
-            if e_ - s_ >= 2:
-                roh = float(w_vor[s_:e_].max() - w_vor[s_])
-                neu = float(weg[s_:e_].max() - weg[s_])
-                raten.append((neu - roh) / ((e_ - s_) * dt))
-        if len(raten) >= LETZTE_MIN_ZYKLEN and (all(x <= 0 for x in raten) or all(x >= 0 for x in raten)):
-            res.drift_rate = float(np.median(raten))
+        res.letzte_korr = letzte_korr
     res.setze_reps(grenzen)
     return res
 
