@@ -69,7 +69,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 </style>
 </head>
 <body>
-<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.3 · App 7 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
+<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.4 · App 8 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
 <div id="datei" hidden style="font-size:13px;margin:-4px 0 6px;opacity:.85;word-break:break-all"></div>
 
 <div class="card">
@@ -178,7 +178,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
     </dl>
 
     <h3 id="h-status">Statuszeile</h3>
-    <p>Das weiße Feld unter den Einstellungen sagt, was die App gerade macht (verbunden, Messung läuft, Ergebnis). Darunter erscheinen in Rot Warnungen der Auswertung, z. B. zu Datenlücken oder Sensorüberlastung. Wirkt eine Wiederholung fehlerhaft (Datenlücke in der Nähe, Hub weicht mehr als 25 % von den anderen ab, oder die letzte Wiederholung ist vermutlich zu groß, weil sich die Drift nicht herausrechnen ließ), steht dort z. B. „Wdh. 1 und 2 möglicherweise fehlerhaft“ mit dem Grund. In der Tabelle ist die Zeile rot hinterlegt und mit ⚠ markiert; Antippen bzw. darüberfahren zeigt den Grund.</p>
+    <p>Das weiße Feld unter den Einstellungen sagt, was die App gerade macht (verbunden, Messung läuft, Ergebnis). Darunter erscheinen in Rot Warnungen der Auswertung, z. B. zu Datenlücken oder Sensorüberlastung. Wirkt eine Wiederholung fehlerhaft (Datenlücke in der Nähe, Hub weicht mehr als 25 % von den anderen ab, oder die letzte Wiederholung ist vermutlich zu groß, weil sich die Drift nicht herausrechnen ließ; dann steht dort, wenn möglich, ein Schätzwert aus den früheren Wiederholungen), steht dort z. B. „Wdh. 1 und 2 möglicherweise fehlerhaft“ mit dem Grund. In der Tabelle ist die Zeile rot hinterlegt und mit ⚠ markiert; Antippen bzw. darüberfahren zeigt den Grund.</p>
 
     <h3 id="h-knoepfe">Knöpfe unter der Statuszeile</h3>
     <p>Grau dargestellte Knöpfe sind erst nutzbar, wenn eine ausgewertete Messung da ist.</p>
@@ -236,6 +236,8 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 <script type="text/plain" id="analyse-py">"""
 Auswertung der Beschleunigungsdaten (ohne GUI- oder Bluetooth-Abhängigkeiten).
 Version 4.2: Geschwindigkeits-Nullpunkt am letzten Ruhepunkt vor jeder Wiederholung statt am Fensteranfang.
+Version 4.4: Letzte Wiederholung ohne Drift-Korrektur: Drift aus den früheren Wiederholungen geschätzt (Warnung mit
+             Schätzwert, keine Warnung bei vernachlässigbarer Drift, z. B. Stange ins Rack eingehängt).
 Version 4.3: Ruhepunkt erst nach 0,3 s Ruhe (gleichmäßiges Absenken ist kein Stillstand); Warnungen bei
              auffälligen Wiederholungen (Datenlücke, Hub-Ausreißer, letzte Wiederholung nicht korrigierbar).
 
@@ -301,6 +303,7 @@ V_MIN_BEREICH = (V_MIN_REP, 0.08, 0.04)   # immer empfindlichere Schwellen für 
 # Plausibilitätsprüfung der Wiederholungen (Warnungen)
 HUB_ABW_WARN = 0.25       # Hub weicht um mehr als diesen Anteil vom Median der Wiederholungen ab: auffällig
 LETZTE_ABW_WARN = 0.10    # letzte Wdh. ohne Drift-Korrektur: schon ab diesem Anteil über dem Median auffällig
+LETZTE_DRIFT_KLEIN = 0.03  # m: geschätzter Drift-Fehler der letzten Wdh. darunter: Hub gilt als verlässlich (keine Warnung)
 HUB_WARN_MIN_REPS = 3     # erst ab so vielen Wiederholungen gibt es einen sinnvollen Median
 LUECKE_MIN_S = 0.08       # s: so viel muss (über Bluetooth) fehlen, damit es als Datenlücke gilt
 LUECKE_FENSTER_S = 0.5    # s: Fenster für die Unterkante der Ankunftszeiten (Pakete kommen gebündelt und verspätet)
@@ -367,6 +370,7 @@ class Ergebnis:
     warnungen: list = field(default_factory=list)
     luecken: list = field(default_factory=list)     # Datenlücken [(t in s, fehlende Zeit in s)]
     letzte_offen: int = None    # Startindex der letzten Wdh., wenn ihr Hub nicht korrigiert werden konnte
+    drift_rate: float = None    # m/s: typische Hub-Korrektur der früheren Wdh. je Sekunde Fensterdauer (None: uneinheitlich)
     rep_warnung: str = ""       # Zusammenfassung der auffälligen Wiederholungen (für die Warnzeile)
 
     def setze_reps(self, grenzen):
@@ -426,10 +430,18 @@ class Ergebnis:
                         gruende[r.nr].append(f"Hub {_kz(r.hub, 2)} m, {'mehr' if abw > 0 else 'weniger'} als die anderen "
                                              f"({_kz(med, 2)} m)")
             letzte = reps[-1]
-            if (self.letzte_offen is not None and abs(letzte.s - self.letzte_offen) <= um and med > 0
-                    and letzte.hub > (1 + LETZTE_ABW_WARN) * med and abs(letzte.hub / med - 1) <= HUB_ABW_WARN):
-                gruende[letzte.nr].append(f"Hub {_kz(letzte.hub, 2)} m, vermutlich zu groß: nach der letzten Wdh. "
-                                          "keine Rückkehr zum Start erkannt, die Drift ließ sich nicht herausrechnen")
+            offen = self.letzte_offen is not None and abs(letzte.s - self.letzte_offen) <= um
+            # Schätzung aus den früheren Wiederholungen: so viel wurde deren Hub je Sekunde Stoß korrigiert
+            schaetz = letzte.hub + self.drift_rate * letzte.dauer if (offen and self.drift_rate is not None) else None
+            if (offen and med > 0 and letzte.hub > (1 + LETZTE_ABW_WARN) * med
+                    and abs(letzte.hub / med - 1) <= HUB_ABW_WARN):
+                if schaetz is None:
+                    gruende[letzte.nr].append(f"Hub {_kz(letzte.hub, 2)} m, vermutlich zu groß: nach der letzten Wdh. "
+                                              "keine Rückkehr zum Start erkannt, die Drift ließ sich nicht herausrechnen")
+                elif abs(schaetz - letzte.hub) >= LETZTE_DRIFT_KLEIN:
+                    gruende[letzte.nr].append(f"Hub {_kz(letzte.hub, 2)} m, vermutlich etwas zu groß: die Drift ließ sich "
+                                              f"nicht herausrechnen, nach den früheren Wdh. geschätzt ca. {_kz(schaetz, 2)} m")
+                # sonst: die Drift war bei den früheren Wdh. vernachlässigbar, der größere Hub ist echt (z. B. ins Rack gehängt)
             elif self.letzte_offen is not None and abs(letzte.s - self.letzte_offen) <= um and letzte.hub > med \
                     and gruende[letzte.nr]:
                 gruende[letzte.nr].append("die Drift der letzten Wdh. ließ sich nicht herausrechnen")
@@ -1000,6 +1012,7 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
     else:
         grenzen = list(segs)
     info = {}
+    v_vor = v
     v = zyklen_schliessen(v, [g[0] for g in grenzen], dt, ende=i1, info=info)
     # Nur Lücken während der Bewegung zählen (am Anfang ruht der Sensor, dort schadet eine Lücke nicht)
     luecken = [(tl, f) for tl, f in luecken if i0 * dt <= tl <= i1 * dt]
@@ -1016,6 +1029,18 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
     res.luecken = luecken
     if grenzen and not info.get("letzte_korrigiert", False):
         res.letzte_offen = int(max(g[0] for g in grenzen))
+        # Wie stark wurde der Hub der früheren Wdh. durch das Schließen der Zyklen korrigiert (je Sekunde Fensterdauer)?
+        # Nur wenn alle in dieselbe Richtung gehen, taugt das als Schätzung für die letzte Wiederholung.
+        w_vor = integrieren(v_vor, dt)
+        raten = []
+        for s_, e_ in sorted(grenzen)[:-1]:
+            s_, e_ = max(0, int(s_)), min(n, int(e_))
+            if e_ - s_ >= 2:
+                roh = float(w_vor[s_:e_].max() - w_vor[s_])
+                neu = float(weg[s_:e_].max() - weg[s_])
+                raten.append((neu - roh) / ((e_ - s_) * dt))
+        if len(raten) >= LETZTE_MIN_ZYKLEN and (all(x <= 0 for x in raten) or all(x >= 0 for x in raten)):
+            res.drift_rate = float(np.median(raten))
     res.setze_reps(grenzen)
     return res
 
