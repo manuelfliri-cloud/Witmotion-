@@ -28,6 +28,8 @@ button:disabled{opacity:.45;cursor:default}
 .mini{min-height:34px;padding:4px 10px;font-size:13px}
 #status{font-weight:600;min-height:20px}
 #warn{color:var(--bad);margin-top:4px;font-size:13px}
+tr.auffaellig td{background:rgba(220,60,40,.12)}
+tr.auffaellig td:first-child{color:var(--bad);font-weight:600}
 #engine{font-size:12px;color:var(--mut)} #engine.ok{color:var(--ok)} #engine.bad{color:var(--bad)}
 .tabs{display:flex;gap:6px;margin-bottom:6px}
 .tabs button{flex:1} .tabs button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
@@ -67,7 +69,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 </style>
 </head>
 <body>
-<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.2 · App 6 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
+<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.3 · App 7 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
 <div id="datei" hidden style="font-size:13px;margin:-4px 0 6px;opacity:.85;word-break:break-all"></div>
 
 <div class="card">
@@ -176,7 +178,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
     </dl>
 
     <h3 id="h-status">Statuszeile</h3>
-    <p>Das weiße Feld unter den Einstellungen sagt, was die App gerade macht (verbunden, Messung läuft, Ergebnis). Darunter erscheinen in Rot Warnungen der Auswertung, z. B. zu Datenlücken oder Sensorüberlastung.</p>
+    <p>Das weiße Feld unter den Einstellungen sagt, was die App gerade macht (verbunden, Messung läuft, Ergebnis). Darunter erscheinen in Rot Warnungen der Auswertung, z. B. zu Datenlücken oder Sensorüberlastung. Wirkt eine Wiederholung fehlerhaft (Datenlücke in der Nähe, Hub weicht mehr als 25 % von den anderen ab, oder die letzte Wiederholung ist vermutlich zu groß, weil sich die Drift nicht herausrechnen ließ), steht dort z. B. „Wdh. 1 und 2 möglicherweise fehlerhaft“ mit dem Grund. In der Tabelle ist die Zeile rot hinterlegt und mit ⚠ markiert; Antippen bzw. darüberfahren zeigt den Grund.</p>
 
     <h3 id="h-knoepfe">Knöpfe unter der Statuszeile</h3>
     <p>Grau dargestellte Knöpfe sind erst nutzbar, wenn eine ausgewertete Messung da ist.</p>
@@ -234,6 +236,8 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 <script type="text/plain" id="analyse-py">"""
 Auswertung der Beschleunigungsdaten (ohne GUI- oder Bluetooth-Abhängigkeiten).
 Version 4.2: Geschwindigkeits-Nullpunkt am letzten Ruhepunkt vor jeder Wiederholung statt am Fensteranfang.
+Version 4.3: Ruhepunkt erst nach 0,3 s Ruhe (gleichmäßiges Absenken ist kein Stillstand); Warnungen bei
+             auffälligen Wiederholungen (Datenlücke, Hub-Ausreißer, letzte Wiederholung nicht korrigierbar).
 
 Eingabe: Liste von Samples (t, ax, ay, az, az_welt, gx, gy, gz) mit Beschleunigung in g
 und Drehrate in °/s. Ausgabe: ein Ergebnis-Objekt mit Kurven und Kennwerten je Wiederholung.
@@ -269,7 +273,9 @@ LUECKE_GROESSE_ANTEIL = 0.3  # beide Stücke müssen echte Stöße sein (kleiner
 BASIS_FENSTER_S = 4.0  # s: Fenster für den langsamen Geschwindigkeits-Versatz bei der Erkennung
 BASIS_TOTZONE = 0.10   # m/s: kleinere Versätze werden nicht herausgerechnet
 ANKER_SCHWELLEN = (V_MIN_REP, 0.10, 0.10)  # Kandidaten fürs Verankern: zweite Stufe empfindlicher
-ANKER_RUHE_A = 0.3        # m/s²: darunter (über 0,1 s) steht die Last still, dort wird v = 0 gesetzt
+ANKER_RUHE_A = 0.3        # m/s²: darunter (über ANKER_RUHE_S) steht die Last still, dort wird v = 0 gesetzt
+ANKER_RUHE_S = 0.3        # s: so lange muss |a| klein sein. Kürzer reicht nicht: beim gleichmäßigen Absenken ist a
+                          # auch ~0, die Stange bewegt sich aber (bis 0,1 s wurde das fälschlich als Stillstand genommen)
 ANKER_SUCHE_S = 1.0       # s: so weit vor dem Fensteranfang wird nach diesem Ruhepunkt gesucht
 VOLLER_HUB_ANTEIL = 0.8  # Kandidaten mit mindestens diesem Hub-Anteil entfallen von der Starthöhen-Prüfung
 MAX_ZYKLUS_S = 6.0     # s: Zyklen (Start bis nächster Start) bis zu dieser Länge werden geschlossen
@@ -291,6 +297,14 @@ V_HOCH_KAND = 0.15        # m/s, so schnell muss v im Fenster mindestens einmal 
 START_NACHBARN = 3        # Starthöhe wird mit so vielen Wdh. links/rechts verglichen (nicht mit der besten)
 ANHEBEN_ANTEIL = 0.3      # erster Kandidat mit Spitzengeschwindigkeit unter diesem Anteil der übrigen: Ausheben aus dem Ständer
 V_MIN_BEREICH = (V_MIN_REP, 0.08, 0.04)   # immer empfindlichere Schwellen für den markierten Bereich
+
+# Plausibilitätsprüfung der Wiederholungen (Warnungen)
+HUB_ABW_WARN = 0.25       # Hub weicht um mehr als diesen Anteil vom Median der Wiederholungen ab: auffällig
+LETZTE_ABW_WARN = 0.10    # letzte Wdh. ohne Drift-Korrektur: schon ab diesem Anteil über dem Median auffällig
+HUB_WARN_MIN_REPS = 3     # erst ab so vielen Wiederholungen gibt es einen sinnvollen Median
+LUECKE_MIN_S = 0.08       # s: so viel muss (über Bluetooth) fehlen, damit es als Datenlücke gilt
+LUECKE_FENSTER_S = 0.5    # s: Fenster für die Unterkante der Ankunftszeiten (Pakete kommen gebündelt und verspätet)
+LUECKE_UMFELD_S = 0.5     # s: eine Lücke so nah an einer Wiederholung macht sie unsicher
 
 # Gyro-Filter
 GATE = 0.15
@@ -334,6 +348,7 @@ class Rep:
     land: int = None            # nur Sprung-Ansicht: Index der Landung
     flugzeit: float = float("nan")   # nur Sprung-Ansicht: Flugzeit in s
     h_flug: float = float("nan")     # nur Sprung-Ansicht: Sprunghöhe aus der Flugzeit in m
+    hinweis: str = ""           # Grund, warum diese Wiederholung auffällig ist (leer: unauffällig)
 
 
 @dataclass
@@ -350,6 +365,9 @@ class Ergebnis:
     hub: np.ndarray = None
     reps: list = field(default_factory=list)
     warnungen: list = field(default_factory=list)
+    luecken: list = field(default_factory=list)     # Datenlücken [(t in s, fehlende Zeit in s)]
+    letzte_offen: int = None    # Startindex der letzten Wdh., wenn ihr Hub nicht korrigiert werden konnte
+    rep_warnung: str = ""       # Zusammenfassung der auffälligen Wiederholungen (für die Warnzeile)
 
     def setze_reps(self, grenzen):
         """Setzt die Wiederholungsfenster (Sample-Indizes) und berechnet alle Kennwerte neu."""
@@ -384,6 +402,45 @@ class Ergebnis:
                 r.dv_mean = (1 - r.v_mean / beste_m["v_mean"]) * 100 if beste_m["v_mean"] > 0 else 0.0
         self.reps = reps
         self.hub = hub_kurve(self.weg, reps)
+        self.pruefe_reps()
+
+    def pruefe_reps(self):
+        """Markiert auffällige Wiederholungen (Rep.hinweis) und fasst sie in rep_warnung zusammen."""
+        reps = self.reps
+        self.rep_warnung = ""
+        if getattr(self, "sprung", None) is not None or not reps:
+            return
+        gruende = {r.nr: [] for r in reps}
+        um = int(round(LUECKE_UMFELD_S / self.dt))
+        for t_l, fehlt in self.luecken:
+            i = int(round(t_l / self.dt))
+            for r in reps:
+                if r.s - um <= i <= r.e + um:
+                    gruende[r.nr].append(f"Datenlücke bei {_kz(t_l, 1)} s (ca. {_kz(fehlt, 2)} s fehlen)")
+        if len(reps) >= HUB_WARN_MIN_REPS:
+            med = float(np.median([r.hub for r in reps]))
+            if med > 0:
+                for r in reps:
+                    abw = r.hub / med - 1
+                    if abs(abw) > HUB_ABW_WARN:
+                        gruende[r.nr].append(f"Hub {_kz(r.hub, 2)} m, {'mehr' if abw > 0 else 'weniger'} als die anderen "
+                                             f"({_kz(med, 2)} m)")
+            letzte = reps[-1]
+            if (self.letzte_offen is not None and abs(letzte.s - self.letzte_offen) <= um and med > 0
+                    and letzte.hub > (1 + LETZTE_ABW_WARN) * med and abs(letzte.hub / med - 1) <= HUB_ABW_WARN):
+                gruende[letzte.nr].append(f"Hub {_kz(letzte.hub, 2)} m, vermutlich zu groß: nach der letzten Wdh. "
+                                          "keine Rückkehr zum Start erkannt, die Drift ließ sich nicht herausrechnen")
+            elif self.letzte_offen is not None and abs(letzte.s - self.letzte_offen) <= um and letzte.hub > med \
+                    and gruende[letzte.nr]:
+                gruende[letzte.nr].append("die Drift der letzten Wdh. ließ sich nicht herausrechnen")
+        for r in reps:
+            r.hinweis = "; ".join(gruende[r.nr])
+        auff = [r for r in reps if r.hinweis]
+        if auff:
+            nrs = [str(r.nr) for r in auff]
+            liste = nrs[0] if len(nrs) == 1 else ", ".join(nrs[:-1]) + " und " + nrs[-1]
+            self.rep_warnung = (f"Wdh. {liste} möglicherweise fehlerhaft: "
+                                + " | ".join(f"Wdh. {r.nr}: {r.hinweis}" for r in auff))
 
     def erkenne_im_bereich(self, t0, t1):
         """
@@ -404,6 +461,11 @@ class Ergebnis:
 
     def fenster_sekunden(self):
         return [(r.s * self.dt, r.e * self.dt) for r in self.reps]
+
+
+def _kz(x, n):
+    """Zahl mit n Nachkommastellen und Dezimalkomma (für Meldungen)."""
+    return f"{x:.{n}f}".replace(".", ",")
 
 
 def integrieren(a, dt):
@@ -610,7 +672,7 @@ def _ende_der_senkphase(v, s, dt):
     return j if j > 10 else None
 
 
-def zyklen_schliessen(v, starts, dt, ende=None):
+def zyklen_schliessen(v, starts, dt, ende=None, info=None):
     """
     Zwischen zwei aufeinanderfolgenden Wiederholungen kommt die Stange wieder auf die Startposition zurück
     (Brust, Boden). Die Nettoverschiebung eines Zyklus ist also null. Bleibt in v ein Rest (Drift, Sensorkippen),
@@ -621,8 +683,12 @@ def zyklen_schliessen(v, starts, dt, ende=None):
     danach so zurück wie nach den vorherigen (Nettoverschiebung bis zum Satzende passt zu den früheren Zyklen),
     bekommt sie dieselbe Korrektur wie diese. Bleibt die Stange oben (z. B. Ende einer Bankdrück-Serie),
     bleibt sie unverändert.
+
+    info: optionales dict; info["letzte_korrigiert"] sagt, ob die letzte Wiederholung korrigiert wurde.
     """
     v = v.copy()
+    if info is not None:
+        info["letzte_korrigiert"] = False
     w = integrieren(v, dt)
     st = sorted(starts)
     laengen, netto = [], []
@@ -659,13 +725,53 @@ def zyklen_schliessen(v, starts, dt, ende=None):
                 tau = np.arange(j + 1) * dt
                 p = tau * (Tj - tau)
                 v[s:s + j + 1] -= _trapez(v[s:s + j + 1], dt) / _trapez(p, dt) * p
+                if info is not None:
+                    info["letzte_korrigiert"] = True
         if gleichmaessig and e < len(v) and e > s + 10:
             # Die früheren Zyklen driften alle gleich (Sensorneigung) und wurden korrigiert. Die letzte Wiederholung
             # driftet genauso und bekommt dieselbe Korrektur, egal ob die Stange danach gesenkt wurde oder oben bleibt
             # (Satzende); sonst ist sie als einzige zu groß.
             tau = np.arange(e - s + 1) * dt
             v[s:e + 1] -= (i_vor * 6 / T ** 3) * tau * (T - tau)
+            if info is not None:
+                info["letzte_korrigiert"] = True
+        if gesenkt and gleichmaessig and info is not None:
+            info["letzte_korrigiert"] = True
     return v
+
+
+def datenluecken(t_ankunft):
+    """
+    Verlorene Samples (Bluetooth) aus den Ankunftszeiten: Pakete kommen gebündelt und oft verspätet, aber nie zu früh.
+    Die Unterkante der Ankunftszeit (gegenüber der gleichmäßigen Zeitachse) bleibt deshalb konstant, solange nichts
+    fehlt. Fehlen Samples, springt sie dauerhaft nach oben. Ergebnis: [(t in s auf der gleichmäßigen Achse, fehlende Zeit in s)].
+    """
+    t = np.asarray(t_ankunft, dtype=float)
+    n = len(t)
+    if n < 50:
+        return []
+    tf = rekonstruiere_zeit(t)
+    if tf[-1] <= 0:
+        return []
+    rest = (t - t[0]) - tf
+    w = max(5, int(LUECKE_FENSTER_S / (tf[-1] / (n - 1))))
+    if n < 3 * w:
+        return []
+    pad = np.concatenate((np.full(w, np.inf), rest, np.full(w, np.inf)))
+    mins = np.lib.stride_tricks.sliding_window_view(pad, w).min(axis=1)
+    sprung = mins[w:w + n] - mins[:n]           # Unterkante danach minus Unterkante davor
+    out, i = [], w
+    while i < n - w:
+        if sprung[i] > LUECKE_MIN_S:
+            j = i
+            while j < n - w and sprung[j] > LUECKE_MIN_S:
+                j += 1
+            k = i + int(np.argmax(sprung[i:j]))
+            out.append((float(tf[k]), float(sprung[k])))
+            i = j
+        else:
+            i += 1
+    return out
 
 
 def hub_kurve(weg, reps):
@@ -803,6 +909,7 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
     if n_sat:
         warn.append(f"Sensor übersteuert ({n_sat} Samples ≥ {SAT_G} g) - Spitzenwerte unzuverlässig!")
 
+    luecken = datenluecken(arr[:, COL_T])
     arr[:, COL_T] = rekonstruiere_zeit(arr[:, COL_T])
     t = arr[:, COL_T]
     if t[-1] <= 0:
@@ -863,7 +970,7 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
 
     # Ruhe = Last steht wirklich still (|a| klein über 0,1 s). Nur dort ist v sicher 0.
     ruhe_schwelle = max(ANKER_RUHE_A, 4 * float(np.std(a[:n0])))
-    in_ruhe = _gleitend(np.abs(a), round(0.1 / dt), np.max) < ruhe_schwelle
+    in_ruhe = _gleitend(np.abs(a), round(ANKER_RUHE_S / dt), np.max) < ruhe_schwelle
 
     def anker_vor(s, links):
         """Nullpunkt der Geschwindigkeit vor dem Kandidaten, der bei s beginnt: der letzte Ruhepunkt kurz davor
@@ -892,7 +999,13 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
         grenzen = [(int(round(t0 / dt)), int(round(t1 / dt))) for t0, t1 in fenster]
     else:
         grenzen = list(segs)
-    v = zyklen_schliessen(v, [g[0] for g in grenzen], dt, ende=i1)
+    info = {}
+    v = zyklen_schliessen(v, [g[0] for g in grenzen], dt, ende=i1, info=info)
+    # Nur Lücken während der Bewegung zählen (am Anfang ruht der Sensor, dort schadet eine Lücke nicht)
+    luecken = [(tl, f) for tl, f in luecken if i0 * dt <= tl <= i1 * dt]
+    for tl, f in luecken:
+        warn.append(f"Datenlücke (Bluetooth) bei {_kz(tl, 1)} s: ca. {_kz(f, 2)} s Messdaten fehlen. "
+                    "Werte in der Nähe sind unsicher.")
 
     F = masse * (a + G)
     P = F * v
@@ -900,6 +1013,9 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
 
     res = Ergebnis(t=tu, weg=weg, v=v, a=a, F=F, P=P, dt=dt, hz=int(hz),
                    drift=float(abs(v_roh[i1] - v_roh[i0])), warnungen=warn)
+    res.luecken = luecken
+    if grenzen and not info.get("letzte_korrigiert", False):
+        res.letzte_offen = int(max(g[0] for g in grenzen))
     res.setze_reps(grenzen)
     return res
 
@@ -1185,7 +1301,7 @@ def pack(r):
     sprung = hasattr(r, "hoehe")
     return json.dumps(dict(t=_R(r.t), weg=_R(r.weg), hub=_R(r.hub), v=_R(r.v), a=_R(r.a), F=_R(r.F), P=_R(r.P),
         hoehe=_R(r.hoehe) if sprung else None, sprung=sprung,
-        dt=float(r.dt), hz=int(r.hz), drift=float(r.drift), warn=list(r.warnungen),
+        dt=float(r.dt), hz=int(r.hz), drift=float(r.drift), warn=list(r.warnungen) + ([r.rep_warnung] if getattr(r, "rep_warnung", "") else []),
         reps=[_nan_none(asdict(p)) for p in r.reps], scipy=bool(A.HAS_SCIPY), vmin=A.V_MIN_REP, minf=A.MIN_FENSTER_SAMPLES))
 def run_eval(par, buf):
     global RES
@@ -2165,8 +2281,10 @@ function fuelleReps(reps) {
     const tr = document.createElement("tr");
     const tdx = document.createElement("td"); const bx = document.createElement("button"); bx.textContent = "✕"; bx.className = "mini"; bx.title = "Wiederholung löschen"; bx.setAttribute("aria-label", `Wiederholung ${r.nr} löschen`);
     const idx = reps.indexOf(r); bx.onclick = () => { repLoeschen(idx).then(() => status(`Wiederholung ${r.nr} gelöscht. Rückgängig ist über den Reiter „Kurven“ möglich.`)); }; tdx.appendChild(bx);
-    [r.nr, r.t_start.toFixed(2), r.dauer.toFixed(2), ...(spr ? [r.land == null ? "–" : r.flugzeit.toFixed(2), r.land == null ? "–" : (r.h_flug * 100).toFixed(0)] : []), r.hub.toFixed(2), r.a_max.toFixed(1), r.v_max.toFixed(2), r.v_mean.toFixed(2), r.F_max.toFixed(0), r.F_mean.toFixed(0), r.P_max.toFixed(0), r.P_mean.toFixed(0), r.dv_mean.toFixed(1), r.dF_mean.toFixed(1), r.dP_mean.toFixed(1)]
+    if (r.hinweis) { tr.className = "auffaellig"; tr.title = `Möglicherweise fehlerhaft: ${r.hinweis}`; }
+    [r.hinweis ? `⚠ ${r.nr}` : r.nr, r.t_start.toFixed(2), r.dauer.toFixed(2), ...(spr ? [r.land == null ? "–" : r.flugzeit.toFixed(2), r.land == null ? "–" : (r.h_flug * 100).toFixed(0)] : []), r.hub.toFixed(2), r.a_max.toFixed(1), r.v_max.toFixed(2), r.v_mean.toFixed(2), r.F_max.toFixed(0), r.F_mean.toFixed(0), r.P_max.toFixed(0), r.P_mean.toFixed(0), r.dv_mean.toFixed(1), r.dF_mean.toFixed(1), r.dP_mean.toFixed(1)]
       .forEach(v => { const td = document.createElement("td"); td.textContent = String(v).replace(".", ","); tr.appendChild(td); });
+    if (r.hinweis) { tr.firstChild.style.cursor = "pointer"; tr.firstChild.onclick = () => status(`Wdh. ${r.nr} möglicherweise fehlerhaft: ${r.hinweis}`); }
     tr.appendChild(tdx); tb.appendChild(tr);
   }
   const sm = $("summary");
