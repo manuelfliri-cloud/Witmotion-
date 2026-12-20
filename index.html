@@ -69,7 +69,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
 </style>
 </head>
 <body>
-<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.8 · App 12 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
+<h1>Beschleunigungssensor <small style="font-weight:400;font-size:12px;opacity:.7">v4.9 · App 13 (WitMotion, Stance, PASCO)</small> <span id="engine" style="font-weight:400">Auswertung wird geladen ...</span><button id="btnHilfe" class="mini" title="Bedienungsanleitung öffnen">📖 Anleitung</button></h1>
 <div id="datei" hidden style="font-size:13px;margin:-4px 0 6px;opacity:.85;word-break:break-all"></div>
 
 <div class="card">
@@ -93,7 +93,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
   </div>
 </div>
 
-<div class="card"><div id="status">Nicht verbunden.</div><div id="warn" hidden></div></div>
+<div class="card"><div id="status">Nicht verbunden.</div><div id="warn" hidden></div><button id="btnKorr" hidden title="Korrekturvorschlag für die letzte Wiederholung anwenden">Korrigieren</button></div>
 
 <div class="card row" id="aktionen">
   <button id="btnSave">Speichern</button>
@@ -178,7 +178,7 @@ button.on{background:var(--pri);color:var(--priT);border-color:var(--pri)}
     </dl>
 
     <h3 id="h-status">Statuszeile</h3>
-    <p>Das weiße Feld unter den Einstellungen sagt, was die App gerade macht (verbunden, Messung läuft, Ergebnis). Darunter erscheinen in Rot Warnungen der Auswertung, z. B. zu Datenlücken oder Sensorüberlastung. Wirkt eine Wiederholung fehlerhaft (Datenlücke in der Nähe, Hub weicht mehr als 25 % von den anderen ab, oder die letzte Wiederholung ist vermutlich zu groß, weil sich die Drift nicht herausrechnen ließ. Driften die früheren Wiederholungen gleichmäßig, zieht die App diese Drift auch von der letzten ab und schreibt dazu, welcher Hub ohne diese Korrektur herausgekommen wäre), steht dort z. B. „Wdh. 1 und 2 möglicherweise fehlerhaft“ mit dem Grund. In der Tabelle ist die Zeile rot hinterlegt und mit ⚠ markiert; Antippen bzw. darüberfahren zeigt den Grund.</p>
+    <p>Das weiße Feld unter den Einstellungen sagt, was die App gerade macht (verbunden, Messung läuft, Ergebnis). Darunter erscheinen in Rot Warnungen der Auswertung, z. B. zu Datenlücken oder Sensorüberlastung. Wirkt eine Wiederholung fehlerhaft (Datenlücke in der Nähe, Hub weicht mehr als 25 % von den anderen ab, oder die letzte Wiederholung ist vermutlich zu groß, weil sich die Drift nicht herausrechnen ließ. Driften die früheren Wiederholungen gleichmäßig, zieht die App diese Drift auch von der letzten ab und schreibt dazu, welcher Hub ohne diese Korrektur herausgekommen wäre), steht dort z. B. „Wdh. 1 und 2 möglicherweise fehlerhaft“ mit dem Grund. In der Tabelle ist die Zeile rot hinterlegt und mit ⚠ markiert; Antippen bzw. darüberfahren zeigt den Grund. Passt der Hub der letzten Wiederholung nicht zum Absenken direkt davor (z. B. eine einzelne, sehr langsame Wiederholung aus dem Rack), nennt die Warnung den Wert mit Korrektur, und darunter erscheint der Knopf „Korrigieren“. Die Korrektur wird nur angewendet, wenn du ihn drückst; derselbe Knopf nimmt sie wieder zurück.</p>
 
     <h3 id="h-knoepfe">Knöpfe unter der Statuszeile</h3>
     <p>Grau dargestellte Knöpfe sind erst nutzbar, wenn eine ausgewertete Messung da ist.</p>
@@ -320,6 +320,11 @@ V_MIN_BEREICH = (V_MIN_REP, 0.08, 0.04)   # immer empfindlichere Schwellen für 
 HUB_ABW_WARN = 0.25       # Hub weicht um mehr als diesen Anteil vom Median der Wiederholungen ab: auffällig
 LETZTE_ABW_WARN = 0.10    # letzte Wdh. ohne Drift-Korrektur: schon ab diesem Anteil über dem Median auffällig
 LETZTE_DRIFT_MIN = 0.02    # m: kleinere geschätzte Drift der letzten Wdh. wird nicht abgezogen
+VORSCHLAG_ABW = 0.10       # letzte Wdh. ohne Korrektur: weicht ihr Hub um mehr als diesen Anteil vom Absenken davor ab,
+                           # wird eine Korrektur vorgeschlagen (wird nur auf Knopfdruck angewendet)
+VORSCHLAG_MIN_ABSENK = 0.10  # m: kleineres Absenken davor taugt nicht als Maßstab (z. B. Start vom Boden)
+VORSCHLAG_MAX_FAKTOR = 1.6  # weicht der Hub stärker ab (z. B. Ausholbewegung statt Absenken), kein Vorschlag
+VORSCHLAG_SUCHE_S = 6.0    # s: so weit vor der einzigen Wdh. wird der Beginn des Absenkens gesucht
 HUB_WARN_MIN_REPS = 3     # erst ab so vielen Wiederholungen gibt es einen sinnvollen Median
 LUECKE_MIN_S = 0.08       # s: so viel muss (über Bluetooth) fehlen, damit es als Datenlücke gilt
 LUECKE_FENSTER_S = 0.5    # s: Fenster für die Unterkante der Ankunftszeiten (Pakete kommen gebündelt und verspätet)
@@ -389,6 +394,36 @@ class Ergebnis:
     letzte_korr: tuple = None   # (Hub vorher, Hub nachher, Index des höchsten Punkts), wenn die Drift der letzten Wdh.
                                 # geschätzt abgezogen wurde
     rep_warnung: str = ""       # Zusammenfassung der auffälligen Wiederholungen (für die Warnzeile)
+    vorschlag: dict = None      # Korrekturvorschlag für die letzte Wdh. (siehe _absenk_vorschlag), nur auf Knopfdruck
+    korrigiert: bool = False    # Vorschlag wurde angewendet
+    _v_ohne: np.ndarray = None  # Geschwindigkeit vor dem Anwenden des Vorschlags (für "Korrektur zurücknehmen")
+
+    def vorschlag_passt(self):
+        """True, wenn der Korrekturvorschlag zur aktuellen letzten Wiederholung gehört."""
+        vs = self.vorschlag
+        if not vs or not self.reps:
+            return False
+        r = self.reps[-1]
+        return abs(r.s - vs["s"]) <= round(LUECKE_UMFELD_S / self.dt) and r.s < vs["k"] < r.e
+
+    def korrigiere(self, an=True):
+        """Wendet den Korrekturvorschlag an (an=True) oder nimmt ihn zurück (an=False)."""
+        grenzen = [(r.s, r.e) for r in self.reps]
+        if an and self.vorschlag and not self.korrigiert:
+            self._v_ohne = self.v
+            self.v = self.vorschlag["v"]
+            self.letzte_korr = (self.vorschlag["alt"], self.vorschlag["neu"], self.vorschlag["k"])
+            self.korrigiert = True
+        elif not an and self.korrigiert:
+            self.v = self._v_ohne
+            self._v_ohne = None
+            self.letzte_korr = None
+            self.korrigiert = False
+        else:
+            return
+        self.weg = integrieren(self.v, self.dt)
+        self.P = self.F * self.v
+        self.setze_reps(grenzen)
 
     def setze_reps(self, grenzen):
         """Setzt die Wiederholungsfenster (Sample-Indizes) und berechnet alle Kennwerte neu."""
@@ -444,6 +479,17 @@ class Ergebnis:
             for r in reps:
                 if r.s - um <= i <= r.e + um:
                     gruende[r.nr].append(f"Datenlücke bei {_kz(t_l, 1)} s (ca. {_kz(fehlt, 2)} s fehlen)")
+        letzte = reps[-1]
+        vs_ok = self.vorschlag_passt()
+        if vs_ok and self.korrigiert:
+            gruende[letzte.nr].append(f"von Hand korrigiert: Hub an das Absenken davor ({_kz(self.vorschlag['absenk'], 2)} m) "
+                                      f"angepasst, ohne Korrektur {_kz(self.vorschlag['alt'], 2)} m")
+        elif vs_ok:
+            vs = self.vorschlag
+            gruende[letzte.nr].append(f"Hub {_kz(vs['alt'], 2)} m, abgesenkt wurde davor aber {_kz(vs['absenk'], 2)} m. "
+                                      f"Nach dieser Wdh. keine Rückkehr zum Start, die Drift ließ sich nicht "
+                                      f"herausrechnen. Mit Korrektur käme ca. {_kz(vs['neu'], 2)} m heraus "
+                                      f"(Knopf „Korrigieren“)")
         if len(reps) >= HUB_WARN_MIN_REPS:
             med = float(np.median([r.hub for r in reps]))
             if med > 0:
@@ -452,9 +498,10 @@ class Ergebnis:
                     if abs(abw) > HUB_ABW_WARN:
                         gruende[r.nr].append(f"Hub {_kz(r.hub, 2)} m, {'mehr' if abw > 0 else 'weniger'} als die anderen "
                                              f"({_kz(med, 2)} m)")
-            letzte = reps[-1]
             offen = self.letzte_offen is not None and abs(letzte.s - self.letzte_offen) <= um
-            if offen and self.letzte_korr is not None:
+            if vs_ok:
+                pass                                       # schon oben beschrieben
+            elif offen and self.letzte_korr is not None:
                 gruende[letzte.nr].append(f"Drift der letzten Wdh. aus den früheren Zyklen geschätzt und abgezogen "
                                           f"(ohne diese Korrektur {_kz(self.letzte_korr[0], 2)} m), Hub daher ungenauer")
             elif (offen and med > 0 and letzte.hub > (1 + LETZTE_ABW_WARN) * med
@@ -866,6 +913,37 @@ def _letzte_drift_abziehen(v, v_vor, grenzen, dt, ende):
     return v, (hubs[-1], float(wn[k] - wn[s]), k)
 
 
+def _absenk_vorschlag(v, grenzen, dt, ende, i0):
+    """
+    Korrekturvorschlag für die letzte Wiederholung, wenn sie nicht korrigiert werden konnte (kein Folge-Zyklus, keine
+    früheren Zyklen mit einheitlicher Drift), z. B. eine einzelne langsame Wiederholung aus dem Rack. Maßstab ist das
+    Absenken direkt davor (schneller, daher wenig Drift): vom höchsten Punkt davor bis zum Start der Wiederholung.
+    Weicht der Hub um mehr als VORSCHLAG_ABW davon ab, wird eine gleichmäßig wachsende Drift c·t angenommen (wie in
+    _letzte_drift_abziehen), so gewählt, dass der Hub dem Absenken entspricht. Rückgabe: dict oder None.
+    """
+    g = sorted((int(a), int(b)) for a, b in grenzen)
+    s, e = g[-1][0], min(len(v), g[-1][1])
+    a = g[-2][0] if len(g) > 1 else max(int(i0), s - int(round(VORSCHLAG_SUCHE_S / dt)), 0)
+    if s - a < 2 or e - s < 2:
+        return None
+    w = integrieren(v, dt)
+    absenk = float(w[a:s + 1].max() - w[s])
+    k = s + int(np.argmax(w[s:e]))
+    hub = float(w[k] - w[s])
+    if absenk < VORSCHLAG_MIN_ABSENK or k <= s or hub <= 0 or abs(hub / absenk - 1) <= VORSCHLAG_ABW \
+            or not 1 / VORSCHLAG_MAX_FAKTOR <= hub / absenk <= VORSCHLAG_MAX_FAKTOR:
+        return None
+    D = (k - s) * dt
+    c = 2 * (hub - absenk) / D ** 2
+    v2 = v.copy()
+    v2[s:k + 1] -= c * np.arange(k - s + 1) * dt
+    j = max(k + 1, min(len(v2) - 1, int(ende)))
+    if j > k + 1:
+        v2[k + 1:j + 1] -= c * D * (1 - np.arange(1, j - k + 1) / (j - k))
+    wn = integrieren(v2, dt)
+    return dict(alt=hub, neu=float(wn[k] - wn[s]), absenk=absenk, s=s, k=k, v=v2)
+
+
 def _ruhe_pruefen(in_ruhe, v_roh, dt, i0):
     """
     |a| klein heißt nicht immer Stillstand: beim gleichmäßigen, langsamen Absenken (z. B. 1-RM-Versuch) ist a auch ~0,
@@ -1157,6 +1235,8 @@ def auswerten(samples, masse, modus, grenzfreq=20.0, hz=None, fenster=None):
     if grenzen and not info.get("letzte_korrigiert", False):
         res.letzte_offen = int(max(g[0] for g in grenzen))
         res.letzte_korr = letzte_korr
+        if letzte_korr is None:
+            res.vorschlag = _absenk_vorschlag(v, grenzen, dt, i1, i0)
     res.setze_reps(grenzen)
     return res
 
@@ -1428,7 +1508,8 @@ def sprung_ansicht(erg, fenster=None):
         grenzen = [(int(round(a / dt)), int(round(b / dt)), None if c is None else int(round(c / dt)))
                    for a, b, c in fenster]
     ans.setze_reps(grenzen)
-    return ans</script>
+    return ans
+</script>
 <script type="text/plain" id="worker-src">/* Web Worker: Pyodide + unverändertes analyse.py */
 let py = null;
 const BOOT = `
@@ -1438,12 +1519,20 @@ RES = None
 def _R(x): return np.round(np.asarray(x, float), 5).tolist()
 def _nan_none(d):
     return {k: (None if isinstance(v, float) and v != v else v) for k, v in d.items()}
+def _korr_info(r):
+    if not getattr(r, "vorschlag_passt", None) or not r.vorschlag_passt():
+        return None
+    vs = r.vorschlag
+    return dict(alt=float(vs["alt"]), neu=float(vs["neu"]), an=bool(r.korrigiert))
+def run_korr(par):
+    RES.korrigiere(bool(json.loads(par)))
+    return pack(RES)
 def pack(r):
     sprung = hasattr(r, "hoehe")
     return json.dumps(dict(t=_R(r.t), weg=_R(r.weg), hub=_R(r.hub), v=_R(r.v), a=_R(r.a), F=_R(r.F), P=_R(r.P),
         hoehe=_R(r.hoehe) if sprung else None, sprung=sprung,
         dt=float(r.dt), hz=int(r.hz), drift=float(r.drift), warn=list(r.warnungen) + ([r.rep_warnung] if getattr(r, "rep_warnung", "") else []),
-        reps=[_nan_none(asdict(p)) for p in r.reps], scipy=bool(A.HAS_SCIPY), vmin=A.V_MIN_REP, minf=A.MIN_FENSTER_SAMPLES))
+        reps=[_nan_none(asdict(p)) for p in r.reps], korr=_korr_info(r), scipy=bool(A.HAS_SCIPY), vmin=A.V_MIN_REP, minf=A.MIN_FENSTER_SAMPLES))
 def run_eval(par, buf):
     global RES
     p = json.loads(par)
@@ -1492,6 +1581,9 @@ self.onmessage = async (e) => {
     } else if (cmd === "setze") {
       py.globals.set("PAR", JSON.stringify(args.grenzen));
       out = py.runPython("run_setze(PAR)");
+    } else if (cmd === "korr") {
+      py.globals.set("PAR", JSON.stringify(!!args.an));
+      out = py.runPython("run_korr(PAR)");
     } else if (cmd === "sprung") {
       py.globals.set("PAR", JSON.stringify(args.par));
       py.globals.set("BUF", args.buf);
@@ -2413,6 +2505,8 @@ function setBusy(b) { document.body.classList.toggle("busy", b); }
 function zeigeErgebnis(res, keepView = false) {
   S.res = res; plot.setResult(res, keepView);
   warn(res.warn.join("  |  "));
+  const k = res.korr, bk = $("btnKorr"); bk.hidden = !k;
+  if (k) bk.textContent = k.an ? `Korrektur zurücknehmen (wieder ${fz(k.alt * 100, 0)} cm)` : `Korrigieren (Hub letzte Wdh. ${fz(k.alt * 100, 0)} → ${fz(k.neu * 100, 0)} cm)`;
   fuelleReps(res.reps); aktualisiereKnoepfe(); cursorAnzeige();
 }
 function fuelleReps(reps) {
@@ -2632,6 +2726,12 @@ function zuruecksetzen() {
   if (S.sensor) S.sensor.resetLive();
   plot.setEmpty(); $("repBody").innerHTML = ""; $("summary").textContent = "Noch keine Messung."; warn(""); cursorAnzeige(); aktualisiereKnoepfe(); zeichneBalken(); loescheLetzte(); status("Zurückgesetzt");
 }
+async function korrigieren() {
+  const k = S.res && S.res.korr; if (!k) return;
+  setBusy(true);
+  try { const out = await call("korr", { an: !k.an }); zeigeErgebnis(JSON.parse(out), true); sichere(); status(k.an ? "Korrektur zurückgenommen." : "Letzte Wiederholung korrigiert (Hub an das Absenken davor angepasst). Prüfe, ob das Ergebnis vernünftig ist."); }
+  catch (e) { status("Fehler: " + e.message); } finally { setBusy(false); }
+}
 function aktualisiereKnoepfe() { const has = !!S.res; $("btnUndo").disabled = !(has && S.undo.length); $("btnBox").disabled = !has || !!(has && S.res.sprung); $("btnEdge").disabled = !has; $("btnDel").disabled = !(has && S.res.reps.length); for (const id of ["btnSave", "btnReeval", "btnExport", "btnZoom"]) $(id).disabled = !has; $("btnJump").disabled = S.samples.length < 50; $("btnExport").disabled = !(has && S.res.reps.length); }
 
 // ---------- Speichern / Laden / Export ----------
@@ -2798,7 +2898,7 @@ function init() {
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {}); plot.setEmpty(); cursorAnzeige();
   $("btnConnect").onclick = () => (S.sensor && S.sensor.connected ? trennen() : verbinden()); $("btnCal").onclick = kalibrieren; $("btnLive").onclick = toggleLive;
   $("btnStart").onclick = start; $("btnStop").onclick = stopManuell;
-  $("btnSave").onclick = speichern; $("btnExport").onclick = exportTabelle; $("btnReeval").onclick = neuAuswerten; $("btnReset").onclick = zuruecksetzen;
+  $("btnSave").onclick = speichern; $("btnExport").onclick = exportTabelle; $("btnReeval").onclick = neuAuswerten; $("btnKorr").onclick = korrigieren; $("btnReset").onclick = zuruecksetzen;
   $("btnLoad").onclick = () => $("file").click(); $("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) laden(f); };
   $("btnZoom").onclick = () => plot.resetZoom(); $("btnJump").onclick = () => auswerten("", null, !S.modusSprung);
   $("zahlen").onchange = e => { plot.zahlenAus = e.target.checked; plot.draw(); };
